@@ -1,0 +1,13 @@
+# Copy this file to terraform.tfvars and adjust as needed.
+# Never commit terraform.tfvars containing sensitive values.
+
+aws_region          = "us-east-1"
+project_name        = "online-boutique"
+environment         = "lab"
+single_nat_gateway  = true
+kubernetes_version  = "1.31"
+node_instance_types = ["t3.medium"]
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 4
+

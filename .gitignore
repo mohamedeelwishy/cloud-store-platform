@@ -17,6 +17,13 @@
 *.swp
 *.tfstate*
 *.tfvars
+*.tfplan
+tfplan
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
 *~
 bin/
 build/
@@ -27,3 +34,11 @@ pkg/
 release/wi-kubernetes-manifests.yaml
 vendor/
 gha-creds-*.json
+GEMINI.md
+*_override.tf
+
+# Local Terraform & Moto overrides
+terraform/.terraform/
+terraform/*.tfstate*
+terraform/*_override.tf
+terraform/tfplan

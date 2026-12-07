@@ -13,25 +13,51 @@ services:
     tag: alpine
     useCustomRegistry: false
     port: 6379
+    probeType: tcp
     replicas: 1
+    resources:
+      requests:
+        cpu: 70m
+        memory: 200Mi
+      limits:
+        cpu: 125m
+        memory: 256Mi
 
   adservice:
     tag: latest
     port: 9555
+    probeType: grpc
     replicas: 1
     env:
       PORT: "9555"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 180Mi
+      limits:
+        cpu: 300m
+        memory: 300Mi
 
   cartservice:
     tag: latest
     port: 7070
+    probeType: grpc
     replicas: 1
     env:
+      ASPNETCORE_HTTP_PORTS: "7070"
       REDIS_ADDR: "redis-cart:6379"
+    resources:
+      requests:
+        cpu: 200m
+        memory: 64Mi
+      limits:
+        cpu: 300m
+        memory: 128Mi
 
   checkoutservice:
     tag: latest
     port: 5050
+    probeType: grpc
     replicas: 1
     env:
       PORT: "5050"
@@ -41,53 +67,110 @@ services:
       EMAIL_SERVICE_ADDR: "emailservice:8080"
       CURRENCY_SERVICE_ADDR: "currencyservice:7000"
       CART_SERVICE_ADDR: "cartservice:7070"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   currencyservice:
     tag: latest
     port: 7000
+    probeType: grpc
     replicas: 1
     env:
       PORT: "7000"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   emailservice:
     tag: latest
     port: 8080
+    probeType: grpc
     replicas: 1
     env:
       PORT: "8080"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   paymentservice:
     tag: latest
     port: 50051
+    probeType: grpc
     replicas: 1
     env:
       PORT: "50051"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   productcatalogservice:
     tag: latest
     port: 3550
+    probeType: grpc
     replicas: 1
     env:
       PORT: "3550"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   recommendationservice:
     tag: latest
     port: 8080
+    probeType: grpc
     replicas: 1
     env:
       PORT: "8080"
       PRODUCT_CATALOG_SERVICE_ADDR: "productcatalogservice:3550"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 220Mi
+      limits:
+        cpu: 200m
+        memory: 450Mi
 
   shippingservice:
     tag: latest
     port: 50051
+    probeType: grpc
     replicas: 1
     env:
       PORT: "50051"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   frontend:
     tag: latest
     port: 8080
+    probeType: http
+    probePath: /_healthz
     replicas: 1
     serviceType: NodePort
     env:
@@ -100,12 +183,26 @@ services:
       CHECKOUT_SERVICE_ADDR: "checkoutservice:5050"
       AD_SERVICE_ADDR: "adservice:9555"
       SHOPPING_ASSISTANT_SERVICE_ADDR: "shoppingassistantservice:80"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        cpu: 200m
+        memory: 128Mi
 
   loadgenerator:
     enabled: false
     tag: latest
-    port: 8089
+    probeType: none
     replicas: 1
     env:
       FRONTEND_ADDR: "frontend:8080"
       USERS: "10"
+    resources:
+      requests:
+        cpu: 300m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi

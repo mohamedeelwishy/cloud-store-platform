@@ -7,6 +7,8 @@ metadata:
   name: {{ $name }}
   labels:
     app: {{ $name }}
+    app.kubernetes.io/name: {{ $name }}
+    app.kubernetes.io/part-of: online-boutique
 spec:
   replicas: {{ $svc.replicas | default 1 }}
   selector:
@@ -17,6 +19,7 @@ spec:
       labels:
         app: {{ $name }}
     spec:
+      terminationGracePeriodSeconds: 5
       containers:
         - name: server
           {{- if eq ($svc.useCustomRegistry | toString) "false" }}
@@ -25,8 +28,10 @@ spec:
           image: "{{ $.Values.imageRegistry }}/{{ $name }}:{{ $svc.tag }}"
           {{- end }}
           imagePullPolicy: {{ $.Values.pullPolicy }}
+          {{- if $svc.port }}
           ports:
             - containerPort: {{ $svc.port }}
+          {{- end }}
           env:
             {{- range $k, $v := $.Values.globalEnv }}
             - name: {{ $k }}
@@ -36,5 +41,57 @@ spec:
             - name: {{ $k }}
               value: {{ $v | quote }}
             {{- end }}
+          {{- if eq ($svc.probeType | default "none") "http" }}
+          readinessProbe:
+            httpGet:
+              path: {{ $svc.probePath | default "/_healthz" }}
+              port: {{ $svc.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: {{ $svc.probePath | default "/_healthz" }}
+              port: {{ $svc.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          {{- else if eq ($svc.probeType | default "none") "grpc" }}
+          readinessProbe:
+            grpc:
+              port: {{ $svc.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            grpc:
+              port: {{ $svc.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          {{- else if eq ($svc.probeType | default "none") "tcp" }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $svc.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: {{ $svc.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          {{- end }}
+          resources:
+            {{- if $svc.resources }}
+            {{- toYaml $svc.resources | nindent 12 }}
+            {{- else }}
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
 {{- end }}
 {{- end }}

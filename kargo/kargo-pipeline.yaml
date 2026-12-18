@@ -31,7 +31,7 @@ spec:
       steps:
         - uses: git-clone
           config:
-            repoURL: https://github.com/mohamedeelwishy/cloud-native-microservices-lab.git
+            repoURL: https://github.com/mohamedeelwishy/cloud-store-platform.git
             checkout:
               - branch: main
                 path: ./src
@@ -72,7 +72,7 @@ spec:
       steps:
         - uses: git-clone
           config:
-            repoURL: https://github.com/mohamedeelwishy/cloud-native-microservices-lab.git
+            repoURL: https://github.com/mohamedeelwishy/cloud-store-platform.git
             checkout:
               - branch: main
                 path: ./src

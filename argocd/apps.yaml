@@ -8,7 +8,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/mohamedeelwishy/cloud-native-microservices-lab.git
+    repoURL: https://github.com/mohamedeelwishy/cloud-store-platform.git
     targetRevision: main
     path: helm/online-boutique
     helm:
@@ -34,7 +34,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/mohamedeelwishy/cloud-native-microservices-lab.git
+    repoURL: https://github.com/mohamedeelwishy/cloud-store-platform.git
     targetRevision: main
     path: helm/online-boutique
     helm:

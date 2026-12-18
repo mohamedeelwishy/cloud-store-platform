@@ -1,6 +1,6 @@
-# Cloud-Native Microservices Lab (Online Boutique on AWS EKS)
+# Cloud Store Platform (E-Commerce Microservices on AWS EKS)
 
-A production-ready, GitOps-driven microservices lab based on the **Online Boutique** e-commerce platform, engineered for **AWS EKS** with **Terraform**, **Helm**, **ArgoCD**, **Kargo**, **Prometheus/Grafana**, and **GitHub Actions**.
+A production-ready, GitOps-driven e-commerce microservices platform (**Cloud Store Platform**), based on Google's Online Boutique architecture and engineered for **AWS EKS** with **Terraform**, **Helm**, **ArgoCD**, **Kargo**, **Prometheus/Grafana**, and **GitHub Actions**.
 
 ---
 

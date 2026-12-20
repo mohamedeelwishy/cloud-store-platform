@@ -6,6 +6,7 @@
 .project
 .skaffold-*.yaml
 .terraform.lock.hcl
+.terraform/
 .terraform/*
 .venv/
 .vs/
@@ -15,8 +16,11 @@
 *.iws
 *.pyc
 *.swp
-*.tfstate*
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
 *.tfvars
+!*.tfvars.example
 *.tfplan
 tfplan
 .env
@@ -35,6 +39,7 @@ release/wi-kubernetes-manifests.yaml
 vendor/
 gha-creds-*.json
 GEMINI.md
+project-dump.txt
 *_override.tf
 
 # Local Terraform & Moto overrides

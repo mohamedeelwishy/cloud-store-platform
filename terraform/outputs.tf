@@ -3,6 +3,11 @@ output "vpc_id" {
   value       = module.vpc.vpc_id
 }
 
+output "vpc_cidr_block" {
+  description = "CIDR block of the provisioned VPC (for non-overlapping VPC peering with observability-hub)."
+  value       = module.vpc.vpc_cidr_block
+}
+
 output "private_subnet_ids" {
   description = "IDs of the private subnets."
   value       = module.vpc.private_subnet_ids
@@ -11,6 +16,11 @@ output "private_subnet_ids" {
 output "public_subnet_ids" {
   description = "IDs of the public subnets."
   value       = module.vpc.public_subnet_ids
+}
+
+output "private_route_table_ids" {
+  description = "IDs of the private route tables (for adding VPC peering routes)."
+  value       = module.vpc.private_route_table_ids
 }
 
 output "cluster_name" {
@@ -51,6 +61,11 @@ output "aws_load_balancer_controller_role_arn" {
 output "ecr_repository_urls" {
   description = "Map of microservice names to their ECR repository URLs."
   value       = module.ecr.repository_urls
+}
+
+output "github_actions_ecr_push_role_arn" {
+  description = "IAM Role ARN for GitHub Actions to push images to ECR via OIDC."
+  value       = aws_iam_role.github_actions_ecr_push.arn
 }
 
 output "configure_kubectl" {

@@ -1,7 +1,7 @@
 variable "aws_region" {
-  description = "AWS region where resources will be provisioned."
+  description = "AWS region where resources will be provisioned (keep consistent with terraform.tfvars.example and providers.tf)."
   type        = string
-  default     = "us-east-1"
+  default     = "eu-west-1"
 }
 
 variable "project_name" {
@@ -40,6 +40,11 @@ variable "kubernetes_version" {
   default     = "1.31"
 }
 
+variable "public_access_cidrs" {
+  description = "CIDR blocks allowed to access the public EKS API endpoint. Restrict to YOUR_IP/32 before running terraform apply on real AWS."
+  type        = list(string)
+}
+
 variable "node_instance_types" {
   description = "EC2 instance types for the EKS managed node group."
   type        = list(string)
@@ -68,6 +73,12 @@ variable "node_disk_size" {
   description = "Root EBS volume size (in GiB) for EKS worker nodes."
   type        = number
   default     = 20
+}
+
+variable "github_repo" {
+  description = "GitHub repository allowed to assume the ECR push IAM role via OIDC (format: OWNER/REPO)."
+  type        = string
+  default     = "mohamedeelwishy/cloud-store-platform"
 }
 
 variable "ecr_repositories" {

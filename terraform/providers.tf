@@ -12,11 +12,13 @@ terraform {
     }
   }
 
-  # Optional: Uncomment and configure for remote S3 state in team/CI environments
+  # Optional: Uncomment and configure for remote S3 state in team/CI environments.
+  # Pre-create the encrypted S3 bucket (versioning enabled) and the DynamoDB table
+  # "terraform-state-locks" (partition key: LockID, type: String) before running terraform init.
   # backend "s3" {
-  #   bucket         = "your-terraform-state-bucket"
+  #   bucket         = "<your-terraform-state-bucket>"
   #   key            = "online-boutique/terraform.tfstate"
-  #   region         = "us-east-1"
+  #   region         = "eu-west-1"
   #   dynamodb_table = "terraform-state-locks"
   #   encrypt        = true
   # }

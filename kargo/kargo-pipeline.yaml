@@ -11,7 +11,7 @@ metadata:
 spec:
   subscriptions:
     - image:
-        repoURL: wishivic/frontend
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
         imageSelectionStrategy: NewestBuild
 ---
 apiVersion: kargo.akuity.io/v1alpha1
@@ -39,7 +39,7 @@ spec:
           config:
             path: ./src/helm/online-boutique/values-dev.yaml
             images:
-              - image: wishivic/frontend
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
                 key: services.frontend.tag
         - uses: git-commit
           as: commit
@@ -80,7 +80,7 @@ spec:
           config:
             path: ./src/helm/online-boutique/values-prod.yaml
             images:
-              - image: wishivic/frontend
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
                 key: services.frontend.tag
         - uses: git-commit
           as: commit

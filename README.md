@@ -1,10 +1,10 @@
 # Cloud Store Platform (E-Commerce Microservices on AWS EKS)
 
-A production-ready, GitOps-driven e-commerce microservices platform (**Cloud Store Platform**), based on Google's Online Boutique architecture and engineered for **AWS EKS** with **Terraform**, **Helm**, **ArgoCD**, **Kargo**, **Prometheus/Grafana**, and **GitHub Actions**.
-
----
+A production-oriented, GitOps-driven e-commerce microservices platform (**Cloud Store Platform**), based on Google Cloud's Online Boutique architecture and engineered for **AWS EKS** with **Terraform**, **Helm**, **ArgoCD**, **Kargo**, **Grafana Alloy**, and **GitHub Actions (OIDC + ECR)**.
 
 ## Architecture Overview
+
+![Cloud Store Platform Architecture](docs/img/cloud-store-architecture.svg)
 
 ### Microservices & Communication
 
@@ -27,11 +27,17 @@ The application consists of **11 microservices** plus a **Redis** cart store com
 
 ### AWS Infrastructure (Terraform)
 
-Provisioned via modular Terraform in [`terraform/`](./terraform):
+Provisioned via modular Terraform in [`terraform/`](./terraform) targeting **`eu-west-1`**:
 
-- **Networking (`modules/vpc`)**: Dedicated VPC (`10.0.0.0/16`), 2 public subnets + 2 private subnets across 2 AZs, Internet Gateway, and a **single NAT Gateway** (`single_nat_gateway = true`) to minimize AWS lab costs.
-- **Compute (`modules/eks`)**: EKS `1.31` control plane with 7-day CloudWatch log retention, Managed Node Group (`t3.medium`, 2–4 nodes) in private subnets, IAM OIDC provider for IRSA, and managed add-ons (`vpc-cni`, `coredns`, `kube-proxy`, `aws-ebs-csi-driver`).
-- **Container Registry (`modules/ecr`)**: Private ECR repositories for all 11 microservices with image scanning on push, AES-256 encryption, and a lifecycle policy retaining the last 10 images.
+- **Networking (`modules/vpc`)**: Dedicated VPC (`10.0.0.0/16`), public & private `/20` subnets across 2 AZs, Internet Gateway, a **single NAT Gateway** (`single_nat_gateway = true`) for lab cost optimization, and a free **S3 Gateway VPC Endpoint** so ECR image layer pulls bypass the NAT Gateway.
+- **Compute (`modules/eks`)**: EKS `1.31` control plane with restricted API CIDRs (`public_access_cidrs`), 7-day CloudWatch log retention, **EC2 SPOT** Managed Node Group (`t3.medium`, 2–4 nodes) in private subnets, IAM OIDC provider for IRSA (least-privilege ALB Controller & EBS CSI roles), and managed add-ons (`vpc-cni`, `coredns`, `kube-proxy`, `aws-ebs-csi-driver`) set to `PRESERVE`.
+- **Container Registry (`modules/ecr`)**: 11 private ECR repositories with **immutable image tags**, scan on push, AES-256 encryption, and lifecycle policies (expire untagged after 2 days, retain last 10 images).
+- **CI Security (`github_oidc.tf`)**: Keyless **GitHub Actions OIDC Provider** and least-privilege IAM role (`github-actions-ecr-push`) restricted to `main` branch pushes.
+
+### Observability (Hub-and-Spoke)
+
+- Configured via [`observability/values-alloy.yaml`](./observability/values-alloy.yaml) using **Grafana Alloy** deployed as a `DaemonSet` in the `observability` namespace.
+- Ships pod logs to **Loki** (`:3100`) and metrics to **VictoriaMetrics** (`:8428`) on a centralized `observability-hub` over **VPC Peering**.
 
 ---
 
@@ -39,15 +45,17 @@ Provisioned via modular Terraform in [`terraform/`](./terraform):
 
 ```text
 .
-├── .github/workflows/ci.yml        # Path-filtered Docker build/push & Helm tag updater
-├── argocd/apps.yaml                # ArgoCD Applications (dev, prod, kube-prometheus-stack)
+├── .github/workflows/ci.yml        # Path-filtered matrix build, OIDC login & ECR push
+├── argocd/apps.yaml                # ArgoCD Applications (dev & prod)
+├── docs/img/                       # Architecture diagram (SVG) & screenshots
 ├── helm/online-boutique/           # Helm chart (Deployments, Services, probes, resources)
-│   ├── values.yaml                 # Base values (ports, env vars, probes, resource limits)
-│   ├── values-dev.yaml             # Dev overrides (NodePort, 1 replica)
-│   └── values-prod.yaml            # Prod overrides (LoadBalancer, HA replicas)
+│   ├── values.yaml                 # Base values (ECR registry placeholder, ports, probes)
+│   ├── values-dev.yaml             # Dev overrides
+│   └── values-prod.yaml            # Prod overrides
 ├── kargo/kargo-pipeline.yaml       # Kargo Warehouse & dev -> prod promotion Stages
+├── observability/values-alloy.yaml # Grafana Alloy spoke agent config
 ├── src/                            # Microservice source code & Dockerfiles
-└── terraform/                      # Modular AWS EKS, VPC, ECR, and IAM/OIDC code
+└── terraform/                      # Modular AWS EKS, VPC, ECR, and GitHub OIDC IaC
 ```
 
 ---
@@ -67,7 +75,7 @@ Provisioned via modular Terraform in [`terraform/`](./terraform):
 
 ```sh
 cd terraform
-cp terraform.tfvars.example terraform.tfvars   # Customize region/sizing if needed
+cp terraform.tfvars.example terraform.tfvars   # Set public_access_cidrs = ["YOUR_IP/32"]
 
 terraform init
 terraform plan -out=tfplan
@@ -77,34 +85,33 @@ terraform apply tfplan
 ### 2. Configure `kubectl`
 
 ```sh
-aws eks update-kubeconfig --region us-east-1 --name online-boutique-lab
+aws eks update-kubeconfig --region eu-west-1 --name online-boutique-lab
 kubectl get nodes
 ```
 
-### 3. Deploy the Application
+### 3. Deploy the Application (GitOps or Direct Helm)
 
-#### Option A: Direct Helm Deployment
+Before deploying, replace `<AWS_ACCOUNT_ID>` in `helm/online-boutique/values.yaml` and `kargo/kargo-pipeline.yaml` with your AWS account ID, and replace `<HUB_PRIVATE_IP>` in `observability/values-alloy.yaml`.
+
+#### Option A: GitOps with ArgoCD & Kargo
 
 ```sh
-# Dev environment (NodePort)
+kubectl apply -f argocd/apps.yaml
+kubectl apply -f kargo/kargo-pipeline.yaml
+```
+
+#### Option B: Direct Helm Deployment
+
+```sh
 helm upgrade --install online-boutique ./helm/online-boutique \
   --namespace dev --create-namespace \
   -f ./helm/online-boutique/values.yaml \
   -f ./helm/online-boutique/values-dev.yaml
 
-# Prod environment (AWS LoadBalancer)
 helm upgrade --install online-boutique ./helm/online-boutique \
   --namespace prod --create-namespace \
   -f ./helm/online-boutique/values.yaml \
   -f ./helm/online-boutique/values-prod.yaml
-```
-
-#### Option B: GitOps with ArgoCD & Kargo
-
-```sh
-# Ensure ArgoCD and Kargo are installed in the cluster, then apply:
-kubectl apply -f argocd/apps.yaml
-kubectl apply -f kargo/kargo-pipeline.yaml
 ```
 
 ### 4. Access the Application
@@ -121,13 +128,13 @@ kubectl apply -f kargo/kargo-pipeline.yaml
 
 ---
 
-## CI/CD Setup (GitHub Actions)
+## CI/CD Setup (GitHub Actions + AWS OIDC)
 
-The workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) detects modified services under `src/`, builds and pushes Docker images tagged with `${{ github.sha }}` and `latest`, and updates `helm/online-boutique/values.yaml`.
+The workflow in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) uses `dorny/paths-filter` to detect modified services under `src/`, authenticates to AWS via **OIDC**, builds with GitHub Actions layer caching, pushes immutable `${{ github.sha }}` images to **Amazon ECR**, and updates `helm/online-boutique/values.yaml` using `yq` with concurrency control.
 
-Configure the following GitHub Repository Secrets before triggering:
-- `DOCKERHUB_USERNAME`
-- `DOCKERHUB_TOKEN`
+Configure the following **GitHub Repository Variables** (`Settings → Secrets and variables → Actions → Variables`):
+- `AWS_GITHUB_ACTIONS_ROLE_ARN` *(from `terraform output github_actions_ecr_push_role_arn`)*
+- `AWS_REGION` *(e.g. `eu-west-1`)*
 
 ---
 
@@ -142,22 +149,18 @@ kubectl describe pod <pod-name> -n dev
 kubectl logs -f deployment/frontend -n dev
 kubectl logs -f deployment/checkoutservice -n dev
 
-# Verify service endpoints and DNS resolution
-kubectl get endpoints -n dev
-
-# Check ArgoCD application sync health
+# Check ArgoCD & Kargo status
 kubectl get applications -n argocd
+kubectl get stages -n online-boutique
 
-# Access Grafana (monitoring namespace)
-kubectl port-forward -n monitoring svc/monitoring-stack-grafana 3000:80
+# Check Grafana Alloy agent logs
+kubectl logs -n observability -l app.kubernetes.io/name=alloy
 ```
 
 ### Cleanup (Destroy AWS Resources)
 
-To avoid ongoing AWS charges when finished with the lab:
-
 ```sh
-# 1. Delete Kubernetes Services of type LoadBalancer first so AWS ELBs are released
+# 1. Remove Kubernetes LoadBalancer services first so AWS NLBs are released
 helm uninstall online-boutique -n prod || true
 helm uninstall online-boutique -n dev || true
 
@@ -165,3 +168,11 @@ helm uninstall online-boutique -n dev || true
 cd terraform
 terraform destroy
 ```
+
+---
+
+## Attribution & License
+
+The microservices application code (`src/`) is based on Google Cloud's open-source [Online Boutique](https://github.com/GoogleCloudPlatform/microservices-demo) project, licensed under the **Apache License 2.0** (see [`LICENSE`](./LICENSE)).
+
+All infrastructure, platform engineering, CI/CD, GitOps, and observability configurations (`terraform/`, `.github/`, `helm/`, `argocd/`, `kargo/`, `observability/`) were designed and implemented independently for this project.

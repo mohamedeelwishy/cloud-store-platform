@@ -1,7 +1,7 @@
 # Copy this file to terraform.tfvars and adjust as needed.
 # Never commit terraform.tfvars containing sensitive values.
 
-aws_region          = "us-east-1"
+aws_region          = "eu-west-1"
 project_name        = "online-boutique"
 environment         = "lab"
 single_nat_gateway  = true
@@ -10,4 +10,7 @@ node_instance_types = ["t3.medium"]
 node_desired_size   = 2
 node_min_size       = 2
 node_max_size       = 4
+
+# Required: Restrict EKS public API access to your IP before running terraform apply on real AWS.
+public_access_cidrs = ["YOUR_IP/32"]
 

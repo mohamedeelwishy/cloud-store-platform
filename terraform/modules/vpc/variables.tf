@@ -1,3 +1,8 @@
+variable "aws_region" {
+  description = "AWS region used for regional VPC endpoint service names."
+  type        = string
+}
+
 variable "name" {
   description = "Name prefix for VPC resources."
   type        = string

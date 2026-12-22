@@ -1,4 +1,4 @@
-imageRegistry: wishivic
+imageRegistry: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com
 pullPolicy: IfNotPresent
 
 # Global environment variables injected into services to disable GCP-specific telemetry

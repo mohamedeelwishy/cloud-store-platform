@@ -63,37 +63,80 @@ echo ""
 echo "[1/2] Checking Kubernetes LoadBalancer services (namespaces: ${NAMESPACES[*]})..."
 if command -v kubectl >/dev/null 2>&1; then
   FOUND_LB=0
+  TO_DELETE=()
+  TARGET_HOSTNAMES=()
+  TARGET_ARNS=()
+
   for ns in "${NAMESPACES[@]}"; do
-    LB_SVCS=$(kubectl get svc -n "$ns" -o json 2>/dev/null \
-      | jq -r '.items[] | select(.spec.type == "LoadBalancer") | .metadata.name' || true)
-    if [[ -n "$LB_SVCS" ]]; then
+    LB_JSON=$(kubectl get svc -n "$ns" -o json 2>/dev/null \
+      | jq -c '[.items[] | select(.spec.type == "LoadBalancer") | {name: .metadata.name, hostnames: ((.status.loadBalancer.ingress // []) | map(.hostname) | map(select(. != null)))}]' || echo '[]')
+    COUNT=$(echo "$LB_JSON" | jq 'length')
+    if [[ "$COUNT" -gt 0 ]]; then
       FOUND_LB=1
-      while IFS= read -r svc; do
+      while IFS= read -r entry; do
+        svc=$(echo "$entry" | jq -r '.name')
         echo "  - Found LoadBalancer service: ${ns}/${svc}"
-        if $EXECUTE; then
-          echo "    Deleting ${ns}/${svc}..."
-          kubectl delete svc "$svc" -n "$ns" --wait=true
-        else
+        TO_DELETE+=("${ns}/${svc}")
+        while IFS= read -r hn; do
+          [[ -n "$hn" ]] && TARGET_HOSTNAMES+=("$hn")
+        done < <(echo "$entry" | jq -r '.hostnames[]?')
+        if ! $EXECUTE; then
           echo "    [DRY-RUN] Would run: kubectl delete svc ${svc} -n ${ns} --wait=true"
         fi
-      done <<< "$LB_SVCS"
+      done < <(echo "$LB_JSON" | jq -c '.[]')
     fi
   done
 
   if [[ "$FOUND_LB" -eq 0 ]]; then
     echo "  None found (or cluster unreachable)."
   elif $EXECUTE; then
-    echo "  Waiting up to 120s for AWS NLBs/ALBs to finish deprovisioning..."
-    for _ in $(seq 1 24); do
-      ACTIVE_LBS=$(aws elbv2 describe-load-balancers --region "$REGION" \
-        --query 'LoadBalancers[].LoadBalancerArn' --output json | jq 'length')
-      if [[ "$ACTIVE_LBS" -eq 0 ]]; then
-        echo "  All load balancers cleared."
-        break
+    # Capture specific ELBv2 ARNs BEFORE deleting the Kubernetes services.
+    ALL_LBS_JSON=$(aws elbv2 describe-load-balancers --region "$REGION" --output json 2>/dev/null || echo '{"LoadBalancers":[]}')
+    if [[ "${#TARGET_HOSTNAMES[@]}" -gt 0 ]]; then
+      HOSTNAMES_JSON=$(printf '%s\n' "${TARGET_HOSTNAMES[@]}" | jq -R . | jq -s .)
+      while IFS= read -r arn; do
+        [[ -n "$arn" ]] && TARGET_ARNS+=("$arn")
+      done < <(echo "$ALL_LBS_JSON" | jq -r --argjson hosts "$HOSTNAMES_JSON" '.LoadBalancers[] | select(.DNSName as $d | $hosts | index($d)) | .LoadBalancerArn')
+    fi
+
+    # Fallback: filter by elbv2.k8s.aws/cluster tag starting with "online-boutique-".
+    if [[ "${#TARGET_ARNS[@]}" -eq 0 ]]; then
+      ALL_ARNS=$(echo "$ALL_LBS_JSON" | jq -r '.LoadBalancers[].LoadBalancerArn')
+      if [[ -n "$ALL_ARNS" ]]; then
+        # shellcheck disable=SC2086
+        while IFS= read -r arn; do
+          [[ -n "$arn" ]] && TARGET_ARNS+=("$arn")
+        done < <(aws elbv2 describe-tags --region "$REGION" --resource-arns $ALL_ARNS --output json 2>/dev/null \
+          | jq -r --arg p "${ECR_PREFIX}-" '.TagDescriptions[] | select(.Tags[]? | .Key == "elbv2.k8s.aws/cluster" and (.Value | startswith($p))) | .ResourceArn' || true)
       fi
-      echo "  Still waiting (${ACTIVE_LBS} load balancer(s) remaining)..."
-      sleep 5
+    fi
+
+    for target in "${TO_DELETE[@]}"; do
+      ns="${target%%/*}"
+      svc="${target#*/}"
+      echo "    Deleting ${ns}/${svc}..."
+      kubectl delete svc "$svc" -n "$ns" --wait=true
     done
+
+    if [[ "${#TARGET_ARNS[@]}" -eq 0 ]]; then
+      echo "  No matching AWS load balancers found for this project."
+    else
+      echo "  Waiting up to 120s for ${#TARGET_ARNS[@]} project AWS load balancer(s) to finish deprovisioning..."
+      for _ in $(seq 1 24); do
+        REMAINING=0
+        for arn in "${TARGET_ARNS[@]}"; do
+          if aws elbv2 describe-load-balancers --region "$REGION" --load-balancer-arns "$arn" >/dev/null 2>&1; then
+            REMAINING=$((REMAINING + 1))
+          fi
+        done
+        if [[ "$REMAINING" -eq 0 ]]; then
+          echo "  All matching project load balancers cleared."
+          break
+        fi
+        echo "  Still waiting (${REMAINING} matching load balancer(s) remaining)..."
+        sleep 5
+      done
+    fi
   else
     echo "  Re-run with --execute to delete them before running: terraform -chdir=terraform destroy"
   fi

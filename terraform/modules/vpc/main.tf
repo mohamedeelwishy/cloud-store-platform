@@ -182,10 +182,14 @@ resource "aws_instance" "nat" {
   associate_public_ip_address = true
   source_dest_check           = false
 
-  instance_market_options {
-    market_type = "spot"
-    spot_options {
-      spot_instance_type = "one-time"
+  # If Spot interrupts during a long lab session, private outbound traffic stops until you re-run terraform apply (or set nat_instance_spot = false for On-Demand stability).
+  dynamic "instance_market_options" {
+    for_each = var.nat_instance_spot ? [1] : []
+    content {
+      market_type = "spot"
+      spot_options {
+        spot_instance_type = "one-time"
+      }
     }
   }
 

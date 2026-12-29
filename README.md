@@ -164,6 +164,9 @@ kubectl apply -f argocd/apps.yaml
 kubectl apply -f kargo/kargo-pipeline.yaml
 
 # Option B: Direct Helm
+# Note: values.yaml uses "unpinned-set-by-kargo" placeholders. Deploying directly before Kargo
+# promotes real ECR tags will hit ImagePullBackOff unless you pass real immutable SHA tags
+# (e.g., --set services.<name>.tag=<sha> or via a values override file).
 helm upgrade --install online-boutique ./helm/online-boutique \
   --namespace dev --create-namespace \
   -f ./helm/online-boutique/values.yaml \

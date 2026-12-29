@@ -1,9 +1,9 @@
 # -----------------------------------------------------------------------------
-# CloudWatch Log Group (7-day retention for lab cost optimization)
+# CloudWatch Log Group (configurable retention; default 7 days for lab)
 # -----------------------------------------------------------------------------
 resource "aws_cloudwatch_log_group" "eks" {
   name              = "/aws/eks/${var.cluster_name}/cluster"
-  retention_in_days = 7
+  retention_in_days = var.cluster_log_retention_days
 }
 
 # -----------------------------------------------------------------------------
@@ -46,8 +46,8 @@ resource "aws_eks_cluster" "this" {
   vpc_config {
     subnet_ids              = concat(var.private_subnet_ids, var.public_subnet_ids)
     endpoint_private_access = true
-    endpoint_public_access  = true
-    public_access_cidrs     = var.public_access_cidrs
+    endpoint_public_access  = !var.enable_private_only_endpoint
+    public_access_cidrs     = var.enable_private_only_endpoint ? null : var.public_access_cidrs
   }
 
   access_config {
@@ -55,7 +55,7 @@ resource "aws_eks_cluster" "this" {
     bootstrap_cluster_creator_admin_permissions = true
   }
 
-  enabled_cluster_log_types = ["api", "audit", "authenticator"]
+  enabled_cluster_log_types = var.enabled_cluster_log_types
 
   depends_on = [
     aws_cloudwatch_log_group.eks,
@@ -99,6 +99,37 @@ resource "aws_iam_role_policy_attachment" "node_ecr" {
 }
 
 # -----------------------------------------------------------------------------
+# EKS Managed Node Group Launch Template (encrypted gp3 root EBS + IMDSv2)
+# -----------------------------------------------------------------------------
+resource "aws_launch_template" "nodes" {
+  name_prefix = "${var.cluster_name}-nodes-"
+
+  block_device_mappings {
+    device_name = "/dev/xvda"
+
+    ebs {
+      volume_size           = var.node_disk_size
+      volume_type           = "gp3"
+      encrypted             = true
+      delete_on_termination = true
+    }
+  }
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags = {
+      Name = "${var.cluster_name}-worker"
+    }
+  }
+}
+
+# -----------------------------------------------------------------------------
 # EKS Managed Node Group (Private Subnets)
 # -----------------------------------------------------------------------------
 resource "aws_eks_node_group" "this" {
@@ -110,7 +141,11 @@ resource "aws_eks_node_group" "this" {
   ami_type       = "AL2023_x86_64_STANDARD"
   capacity_type  = var.node_capacity_type
   instance_types = var.node_instance_types
-  disk_size      = var.node_disk_size
+
+  launch_template {
+    id      = aws_launch_template.nodes.id
+    version = aws_launch_template.nodes.latest_version
+  }
 
   scaling_config {
     desired_size = var.node_desired_size
@@ -328,6 +363,15 @@ resource "aws_eks_addon" "vpc_cni" {
   cluster_name                = aws_eks_cluster.this.name
   addon_name                  = "vpc-cni"
   resolve_conflicts_on_update = var.addon_resolve_conflicts_on_update
+
+  # Prefix delegation lifts the ~17-pod ENI ceiling on t3.medium nodes so
+  # dev + prod + argocd + kargo + alloy + system add-ons schedule cleanly on 2 nodes.
+  configuration_values = var.enable_prefix_delegation ? jsonencode({
+    env = {
+      ENABLE_PREFIX_DELEGATION = "true"
+      WARM_PREFIX_TARGET       = tostring(var.warm_prefix_target)
+    }
+  }) : null
 }
 
 resource "aws_eks_addon" "coredns" {

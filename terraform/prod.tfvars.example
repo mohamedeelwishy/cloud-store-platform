@@ -1,0 +1,41 @@
+# Production Reference Mode (eu-west-1)
+# Multi-AZ HA design validated via `terraform plan` / `validate`.
+# Do NOT apply this profile for casual lab testing (higher continuous hourly cost).
+
+aws_region   = "eu-west-1"
+project_name = "online-boutique"
+environment  = "prod"
+owner        = "platform-team"
+cost_center  = "cloud-store-prod"
+
+# Networking (Multi-AZ HA)
+vpc_cidr                    = "10.20.0.0/16" # Non-overlapping with observability-hub (e.g., 10.1.0.0/16)
+single_nat_gateway          = false          # One managed NAT Gateway per AZ
+use_nat_instance            = false          # Managed NAT GW required for HA
+create_isolated_db_subnets  = true           # Ready for future managed DB tier
+enable_interface_endpoints  = true           # Private AWS API access (ecr.api, ecr.dkr, sts, ssm)
+enable_vpc_flow_logs        = true
+vpc_flow_log_retention_days = 30
+
+# EKS Control Plane
+kubernetes_version           = "1.35"
+enable_private_only_endpoint = false # Set true once VPN / bastion / SSM access is configured
+public_access_cidrs          = ["203.0.113.0/24"]
+cluster_log_retention_days   = 30
+enabled_cluster_log_types    = ["api", "audit", "authenticator"]
+
+# Managed Node Group (HA On-Demand baseline)
+node_capacity_type       = "ON_DEMAND"
+node_instance_types      = ["t3.medium", "t3a.medium"]
+node_desired_size        = 3
+node_min_size            = 2
+node_max_size            = 6
+node_disk_size           = 30
+enable_prefix_delegation = true
+warm_prefix_target       = 1
+
+# Future Expansion Flags (scaffold only — no DB resources provisioned by this repo yet)
+enable_rds         = false
+enable_elasticache = false
+enable_obs_hub     = false
+

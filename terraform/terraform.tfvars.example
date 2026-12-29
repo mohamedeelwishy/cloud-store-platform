@@ -1,16 +1,42 @@
-# Copy this file to terraform.tfvars and adjust as needed.
-# Never commit terraform.tfvars containing sensitive values.
+# Copy either lab.tfvars.example or prod.tfvars.example to terraform.tfvars.
+# Never commit terraform.tfvars containing account-specific IPs or secrets.
+#
+#   cp lab.tfvars.example terraform.tfvars   # Short-lived lab (~2-3h apply/destroy)
+#   cp prod.tfvars.example terraform.tfvars  # Multi-AZ HA reference plan
 
-aws_region          = "eu-west-1"
-project_name        = "online-boutique"
-environment         = "lab"
-single_nat_gateway  = true
-kubernetes_version  = "1.31"
-node_instance_types = ["t3.medium"]
-node_desired_size   = 2
-node_min_size       = 2
-node_max_size       = 4
+aws_region   = "eu-west-1"
+project_name = "online-boutique"
+environment  = "lab"
+owner        = "platform-team"
+cost_center  = "portfolio-lab"
 
-# Required: Restrict EKS public API access to your IP before running terraform apply on real AWS.
-public_access_cidrs = ["YOUR_IP/32"]
+# Networking & Cost Controls
+vpc_cidr                    = "10.0.0.0/16"
+single_nat_gateway          = true
+use_nat_instance            = false # Set true to swap managed NAT GW (~$0.048/hr) for a t4g.nano Spot NAT instance (~$0.002/hr)
+create_isolated_db_subnets  = true  # Empty /24 subnets ($0) with local-only route table
+enable_interface_endpoints  = false # Paid Interface VPCEs (ecr.api, ecr.dkr, sts, ssm)
+enable_vpc_flow_logs        = false
+vpc_flow_log_retention_days = 7
 
+# EKS (standard support; avoids $0.60/hr extended-support billing)
+kubernetes_version           = "1.35"
+enable_private_only_endpoint = false
+public_access_cidrs          = ["YOUR_IP/32"]
+cluster_log_retention_days   = 7
+enabled_cluster_log_types    = ["api", "audit", "authenticator"]
+
+# Compute (Prefix delegation enables >17 pods per t3.medium node)
+node_capacity_type       = "SPOT"
+node_instance_types      = ["t3.medium"]
+node_desired_size        = 2
+node_min_size            = 2
+node_max_size            = 3
+node_disk_size           = 20
+enable_prefix_delegation = true
+warm_prefix_target       = 1
+
+# Future Expansion Flags (Scaffold only — no paid resources provisioned)
+enable_rds         = false
+enable_elasticache = false
+enable_obs_hub     = false

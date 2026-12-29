@@ -1,18 +1,77 @@
-name: Build and Push Microservices
+name: CI — Validate, Test, Build & Push (ECR)
 
 on:
-  push:
-    branches: [ "main" ]
+  pull_request:
+    branches: ["main"]
     paths:
-      - 'src/**'
+      - "src/**"
+      - "terraform/**"
+      - "helm/**"
+      - "argocd/**"
+      - "kargo/**"
+      - "observability/**"
+      - "scripts/**"
+      - ".github/workflows/ci.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "src/**"
+      - "terraform/**"
+      - "helm/**"
+      - "argocd/**"
+      - "kargo/**"
+      - "observability/**"
+      - "scripts/**"
+      - ".github/workflows/ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  ECR_PREFIX: online-boutique
+  TRIVY_EXIT_CODE: "0" # Report HIGH/CRITICAL findings without failing lab builds on upstream base images
+
 jobs:
-  # 1. Detect which microservices have changed
+  # 1. Static validation (no AWS credentials required; runs on PRs and pushes)
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.x"
+
+      - name: Terraform fmt & validate
+        run: |
+          terraform fmt -check -recursive terraform/
+          terraform -chdir=terraform init -backend=false -input=false
+          terraform -chdir=terraform validate
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Helm lint & template (dev + prod)
+        run: |
+          helm lint helm/online-boutique
+          helm template dev helm/online-boutique \
+            -f helm/online-boutique/values.yaml \
+            -f helm/online-boutique/values-dev.yaml > /dev/null
+          helm template prod helm/online-boutique \
+            -f helm/online-boutique/values.yaml \
+            -f helm/online-boutique/values-prod.yaml > /dev/null
+
+      - name: Shell script syntax check
+        run: |
+          bash -n scripts/cleanup-aws.sh
+          bash -n setup-moto-sandbox.sh
+
+  # 2. Detect which microservices changed (ignore Kargo GitOps commits)
   detect-changes:
+    if: ${{ !contains(github.event.head_commit.message, 'chore(kargo):') }}
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.filter.outputs.changes }}
@@ -46,10 +105,45 @@ jobs:
             shippingservice:
               - 'src/shippingservice/**'
 
-  # 2. Build and push Docker images only for modified services
-  build-and-push:
+  # 3. Unit tests for Go services with upstream test suites
+  test-go:
     needs: detect-changes
     if: ${{ needs.detect-changes.outputs.services != '[]' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [checkoutservice, frontend, productcatalogservice, shippingservice]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check if service changed
+        id: check
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ] || echo '${{ needs.detect-changes.outputs.services }}' | jq -e --arg s "${{ matrix.service }}" 'index($s) != null' >/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Go
+        if: steps.check.outputs.run == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/${{ matrix.service }}/go.mod
+          cache-dependency-path: src/${{ matrix.service }}/go.sum
+
+      - name: Run go test
+        if: steps.check.outputs.run == 'true'
+        working-directory: src/${{ matrix.service }}
+        run: go test ./...
+
+  # 4. Build, scan with Trivy, and push immutable :sha images to Amazon ECR (main only)
+  # GitOps promotion (values-dev.yaml -> values-prod.yaml) is owned exclusively by Kargo.
+  build-and-push:
+    needs: [validate, detect-changes, test-go]
+    if: ${{ (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (needs.detect-changes.outputs.services != '[]' || github.event_name == 'workflow_dispatch') && !contains(github.event.head_commit.message, 'chore(kargo):') }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -77,50 +171,25 @@ jobs:
         id: path
         run: |
           if [ "${{ matrix.service }}" == "cartservice" ]; then
-            echo "context=./src/cartservice/src" >> $GITHUB_OUTPUT
+            echo "context=./src/cartservice/src" >> "$GITHUB_OUTPUT"
           else
-            echo "context=./src/${{ matrix.service }}" >> $GITHUB_OUTPUT
+            echo "context=./src/${{ matrix.service }}" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build and Push Image
+      - name: Build and push immutable image to ECR
         uses: docker/build-push-action@v5
         with:
           context: ${{ steps.path.outputs.context }}
           push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ matrix.service }}:${{ github.sha }}
+          tags: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_PREFIX }}/${{ matrix.service }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-  # 3. Update Helm values.yaml with the new immutable SHA tag
-  update-helm-values:
-    needs: [detect-changes, build-and-push]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: helm-values-update
-      cancel-in-progress: false
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Scan pushed image with Trivy (HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
         with:
-          ref: main
-
-      - name: Update image tags in values.yaml
-        run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            SERVICES='["adservice","cartservice","checkoutservice","currencyservice","emailservice","frontend","loadgenerator","paymentservice","productcatalogservice","recommendationservice","shippingservice"]'
-          else
-            SERVICES='${{ needs.detect-changes.outputs.services }}'
-          fi
-
-          for svc in $(echo "$SERVICES" | jq -r '.[]'); do
-            yq -i ".services.${svc}.tag = \"${{ github.sha }}\"" helm/online-boutique/values.yaml
-          done
-
-      - name: Commit and push updated values.yaml
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add helm/online-boutique/values.yaml
-          git diff --staged --quiet || (git commit -m "chore(gitops): update image tags to ${{ github.sha }}" && git pull --rebase origin main && git push)
+          image-ref: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_PREFIX }}/${{ matrix.service }}:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: ${{ env.TRIVY_EXIT_CODE }}

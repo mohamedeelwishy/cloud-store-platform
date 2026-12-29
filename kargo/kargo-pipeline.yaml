@@ -1,3 +1,18 @@
+# Kargo GitOps Promotion Pipeline (Single Source of Promotion)
+#
+# Flow:
+#   GitHub Actions CI -> pushes immutable :<sha> images to ECR (online-boutique/<service>)
+#   Kargo Warehouse   -> discovers newest builds across all 11 ECR repositories
+#   Stage: dev        -> updates helm/online-boutique/values-dev.yaml  -> syncs online-boutique-dev
+#   Stage: prod       -> updates helm/online-boutique/values-prod.yaml -> syncs online-boutique-prod
+#
+# Operational Notes:
+#   1. Replace <AWS_ACCOUNT_ID> with your AWS account ID before applying.
+#   2. Kargo commit messages begin with "chore(kargo):" — CI explicitly ignores them
+#      and only triggers image builds on `src/**` changes to avoid build loops.
+#   3. Both `dev` and `prod` Stages push to `main`: grant the Kargo Git bot a
+#      branch-protection bypass (or move env overrides to a dedicated `gitops` branch)
+#      and avoid triggering simultaneous promotions to minimize non-fast-forward retries.
 apiVersion: kargo.akuity.io/v1alpha1
 kind: Project
 metadata:
@@ -11,7 +26,37 @@ metadata:
 spec:
   subscriptions:
     - image:
-        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/adservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/cartservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/checkoutservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/currencyservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/emailservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/frontend
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/loadgenerator
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/paymentservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/productcatalogservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/recommendationservice
+        imageSelectionStrategy: NewestBuild
+    - image:
+        repoURL: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/shippingservice
         imageSelectionStrategy: NewestBuild
 ---
 apiVersion: kargo.akuity.io/v1alpha1
@@ -39,13 +84,33 @@ spec:
           config:
             path: ./src/helm/online-boutique/values-dev.yaml
             images:
-              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/adservice
+                key: services.adservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/cartservice
+                key: services.cartservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/checkoutservice
+                key: services.checkoutservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/currencyservice
+                key: services.currencyservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/emailservice
+                key: services.emailservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/frontend
                 key: services.frontend.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/loadgenerator
+                key: services.loadgenerator.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/paymentservice
+                key: services.paymentservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/productcatalogservice
+                key: services.productcatalogservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/recommendationservice
+                key: services.recommendationservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/shippingservice
+                key: services.shippingservice.tag
         - uses: git-commit
           as: commit
           config:
             path: ./src
-            message: "chore(kargo): promote frontend to dev"
+            message: "chore(kargo): promote online-boutique services to dev"
         - uses: git-push
           config:
             path: ./src
@@ -80,13 +145,33 @@ spec:
           config:
             path: ./src/helm/online-boutique/values-prod.yaml
             images:
-              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/frontend
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/adservice
+                key: services.adservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/cartservice
+                key: services.cartservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/checkoutservice
+                key: services.checkoutservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/currencyservice
+                key: services.currencyservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/emailservice
+                key: services.emailservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/frontend
                 key: services.frontend.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/loadgenerator
+                key: services.loadgenerator.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/paymentservice
+                key: services.paymentservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/productcatalogservice
+                key: services.productcatalogservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/recommendationservice
+                key: services.recommendationservice.tag
+              - image: <AWS_ACCOUNT_ID>.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/shippingservice
+                key: services.shippingservice.tag
         - uses: git-commit
           as: commit
           config:
             path: ./src
-            message: "chore(kargo): promote frontend to prod"
+            message: "chore(kargo): promote online-boutique services to prod"
         - uses: git-push
           config:
             path: ./src

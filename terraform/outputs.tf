@@ -9,7 +9,7 @@ output "vpc_cidr_block" {
 }
 
 output "private_subnet_ids" {
-  description = "IDs of the private subnets."
+  description = "IDs of the private EKS subnets."
   value       = module.vpc.private_subnet_ids
 }
 
@@ -18,9 +18,29 @@ output "public_subnet_ids" {
   value       = module.vpc.public_subnet_ids
 }
 
+output "isolated_db_subnet_ids" {
+  description = "IDs of the isolated DB subnets (empty $0 scaffold when create_isolated_db_subnets = true)."
+  value       = module.vpc.isolated_db_subnet_ids
+}
+
 output "private_route_table_ids" {
   description = "IDs of the private route tables (for adding VPC peering routes)."
   value       = module.vpc.private_route_table_ids
+}
+
+output "nat_instance_id" {
+  description = "ID of the optional Spot NAT instance (null when using managed NAT Gateway)."
+  value       = module.vpc.nat_instance_id
+}
+
+output "interface_endpoint_ids" {
+  description = "Map of Interface VPC Endpoint service names to IDs (empty when enable_interface_endpoints = false)."
+  value       = module.vpc.interface_endpoint_ids
+}
+
+output "vpc_flow_log_group_name" {
+  description = "CloudWatch Log Group name for VPC Flow Logs (null when enable_vpc_flow_logs = false)."
+  value       = module.vpc.vpc_flow_log_group_name
 }
 
 output "cluster_name" {
@@ -72,4 +92,3 @@ output "configure_kubectl" {
   description = "Command to configure kubectl for the provisioned EKS cluster."
   value       = "aws eks update-kubeconfig --region ${var.aws_region} --name ${module.eks.cluster_name}"
 }
-

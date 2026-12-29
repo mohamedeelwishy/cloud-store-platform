@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.10.0"
 
   required_providers {
     aws = {
@@ -13,14 +13,18 @@ terraform {
   }
 
   # Optional: Uncomment and configure for remote S3 state in team/CI environments.
-  # Pre-create the encrypted S3 bucket (versioning enabled) and the DynamoDB table
-  # "terraform-state-locks" (partition key: LockID, type: String) before running terraform init.
+  # Terraform >= 1.10 supports native S3 lockfiles (use_lockfile = true), so no
+  # DynamoDB table is required. Pre-create an encrypted, versioned S3 bucket before
+  # running `terraform init -reconfigure`.
+  # (If using Terraform < 1.10, replace `use_lockfile = true` with
+  #  `dynamodb_table = "terraform-state-locks"`.)
+  #
   # backend "s3" {
-  #   bucket         = "<your-terraform-state-bucket>"
-  #   key            = "online-boutique/terraform.tfstate"
-  #   region         = "eu-west-1"
-  #   dynamodb_table = "terraform-state-locks"
-  #   encrypt        = true
+  #   bucket       = "<your-terraform-state-bucket>"
+  #   key          = "online-boutique/terraform.tfstate"
+  #   region       = "eu-west-1"
+  #   encrypt      = true
+  #   use_lockfile = true
   # }
 }
 
@@ -31,8 +35,10 @@ provider "aws" {
     tags = {
       Project     = var.project_name
       Environment = var.environment
-      ManagedBy   = "Terraform"
+      Owner       = var.owner
+      ManagedBy   = "terraform"
+      CostCenter  = var.cost_center
+      Repo        = var.github_repo
     }
   }
 }
-

@@ -20,6 +20,10 @@ spec:
         app: {{ $name }}
     spec:
       terminationGracePeriodSeconds: 5
+      {{- with $svc.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: server
           {{- if eq ($svc.useCustomRegistry | toString) "false" }}
@@ -89,9 +93,7 @@ spec:
               memory: 256Mi
             {{- end }}
           securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
+            {{- $mergedSC := merge (deepCopy ($svc.securityContext | default dict)) (deepCopy ($.Values.defaultSecurityContext | default dict)) }}
+            {{- toYaml $mergedSC | nindent 12 }}
 {{- end }}
 {{- end }}

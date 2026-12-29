@@ -1,5 +1,16 @@
-# Environment-specific overrides for dev (merged on top of values.yaml)
-pullPolicy: Always
+# Environment-specific overrides for dev (merged on top of values.yaml).
+# Image tags (`services.<name>.tag`) are promoted here automatically by Kargo.
+# Use IfNotPresent because ECR repositories enforce IMMUTABLE :<sha> tags.
+pullPolicy: IfNotPresent
+
+hpa:
+  enabled: false
+
+pdb:
+  enabled: false
+
+networkPolicy:
+  enabled: false
 
 services:
   frontend:

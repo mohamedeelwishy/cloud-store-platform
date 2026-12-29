@@ -1,0 +1,70 @@
+{{- if .Values.networkPolicy.enabled }}
+---
+# Allow DNS egress (UDP/TCP 53) and intra-namespace service-to-service egress.
+# Without the intra-namespace rule, selecting Egress would block pod-to-pod RPCs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-and-internal-egress
+  labels:
+    app.kubernetes.io/part-of: online-boutique
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector: {}
+{{- range $name, $svc := .Values.services }}
+{{- if and (ne ($svc.enabled | toString) "false") ($svc.port) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-ingress
+  labels:
+    app: {{ $name }}
+    app.kubernetes.io/name: {{ $name }}
+    app.kubernetes.io/part-of: online-boutique
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ $name }}
+  policyTypes:
+    - Ingress
+  ingress:
+    {{- if $svc.allowExternalIngress }}
+    # External ingress permitted for NLB IP target mode and kubelet HTTP probes.
+    - ports:
+        - protocol: TCP
+          port: {{ $svc.port }}
+    {{- else }}
+    - from:
+        {{- range $caller := $svc.allowedIngressApps }}
+        - podSelector:
+            matchLabels:
+              app: {{ $caller }}
+        {{- end }}
+        {{- if $.Values.networkPolicy.allowMonitoringNamespace }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $.Values.networkPolicy.monitoringNamespace | default "observability" }}
+        {{- end }}
+        {{- range $cidr := $.Values.networkPolicy.probeCidrs }}
+        - ipBlock:
+            cidr: {{ $cidr }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $svc.port }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

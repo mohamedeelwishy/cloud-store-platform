@@ -1,0 +1,42 @@
+# Lab / Portfolio Mode (eu-west-1)
+# Designed for short-lived `terraform apply` / `terraform destroy` runs (~2-3h).
+# Estimated cost when running: ~$0.15-$0.21/hr (use_nat_instance = true saves ~$0.046/hr).
+# Copy to terraform.tfvars and replace YOUR_IP/32 before applying.
+
+aws_region   = "eu-west-1"
+project_name = "online-boutique"
+environment  = "lab"
+owner        = "mohamedeelwishy"
+cost_center  = "portfolio-lab"
+
+# Networking
+vpc_cidr                    = "10.0.0.0/16"
+single_nat_gateway          = true
+use_nat_instance            = true  # Single t4g.nano Spot NAT instance instead of managed NAT GW
+create_isolated_db_subnets  = true  # Empty /24 subnets ($0), local-only route table
+enable_interface_endpoints  = false # Saves ~$0.048/hr for 4 Interface VPCEs across 2 AZs
+enable_vpc_flow_logs        = false # Saves CloudWatch ingestion fees in lab
+vpc_flow_log_retention_days = 3
+
+# EKS Control Plane
+kubernetes_version           = "1.35"
+enable_private_only_endpoint = false
+public_access_cidrs          = ["YOUR_IP/32"]
+cluster_log_retention_days   = 7
+enabled_cluster_log_types    = [] # Set to ["api", "audit", "authenticator"] when actively debugging control plane
+
+# Managed Node Group
+node_capacity_type       = "SPOT"
+node_instance_types      = ["t3.medium"]
+node_desired_size        = 2
+node_min_size            = 2
+node_max_size            = 3
+node_disk_size           = 20
+enable_prefix_delegation = true
+warm_prefix_target       = 1
+
+# Future Expansion Flags (keep false in lab)
+enable_rds         = false
+enable_elasticache = false
+enable_obs_hub     = false
+

@@ -13,6 +13,7 @@ spec:
     path: helm/online-boutique
     helm:
       valueFiles:
+        - values.yaml
         - values-dev.yaml
   destination:
     server: https://kubernetes.default.svc
@@ -39,6 +40,7 @@ spec:
     path: helm/online-boutique
     helm:
       valueFiles:
+        - values.yaml
         - values-prod.yaml
   destination:
     server: https://kubernetes.default.svc

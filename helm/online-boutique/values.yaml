@@ -75,6 +75,8 @@ services:
 
   adservice:
     # Unpinned placeholder — Kargo sets immutable :<sha> tags in values-dev.yaml / values-prod.yaml.
+    # For Direct Helm deploys before Kargo promotes real tags, override each service tag (otherwise
+    # pods will hit ImagePullBackOff), e.g.: --set services.frontend.tag=<sha> or -f my-tags.yaml.
     tag: "unpinned-set-by-kargo"
     port: 9555
     probeType: grpc

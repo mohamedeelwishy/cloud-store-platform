@@ -46,6 +46,12 @@ variable "nat_instance_type" {
   default     = "t4g.nano"
 }
 
+variable "nat_instance_spot" {
+  description = "Run the optional NAT instance on one-time Spot capacity (true) or On-Demand (false for stability)."
+  type        = bool
+  default     = true
+}
+
 variable "create_isolated_db_subnets" {
   description = "Create empty isolated /24 subnets with a local-only route table ($0 cost scaffold)."
   type        = bool

@@ -53,3 +53,4 @@ aws-config.conf
 s3-tfstate-policy.json
 test-deploy/
 project-summary.txt
+setup-moto-sandbox.sh

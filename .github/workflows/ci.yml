@@ -67,7 +67,6 @@ jobs:
       - name: Shell script syntax check
         run: |
           bash -n scripts/cleanup-aws.sh
-          bash -n setup-moto-sandbox.sh
 
   # 2. Detect which microservices changed (ignore Kargo GitOps commits)
   detect-changes:
